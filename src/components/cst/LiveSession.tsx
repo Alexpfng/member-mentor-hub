@@ -981,7 +981,15 @@ function buildSteps(exercises: ProgExercise[]): Step[] {
           : explicitType;
     const isSuperset = b.isSuperset;
     const colorOfBlock = asColor(b.exercises[0]?.color);
-    const restSec = parseRecupSeconds(b.exercises[0]?.recup, defaultRestFor(colorOfBlock));
+    // Le planning affiche la récupération du dernier exercice renseigné du superset,
+    // car le repos se prend après le tour complet. Le timer doit suivre la même valeur.
+    const restPrescription = isSuperset
+      ? [...b.exercises]
+          .reverse()
+          .find((exercise) => exercise.recup != null && String(exercise.recup).trim() !== "")
+          ?.recup
+      : b.exercises[0]?.recup;
+    const restSec = parseRecupSeconds(restPrescription, defaultRestFor(colorOfBlock));
 
     // EMOM blocks get a dedicated timer step — no brief, no sets
     if (blockType === "emom" && isSuperset) {
