@@ -103,7 +103,16 @@ export function getDefaultSetWeight({
   return "";
 }
 
-function isTimedByName(name?: string | null, tempo?: string | null) {
+export function isTimedByName(name?: string | null, tempo?: string | null) {
+  const normalizedName = normalizeText(name ?? "");
+  const normalizedTempo = normalizeText(tempo ?? "");
+  const hasDynamicPlankAction =
+    /\b(?:lift|raise|dip|reach|crunch|rotation|twist|tap|hike)\b/.test(normalizedName) &&
+    /\b(?:plank|planche)\b/.test(normalizedName);
+  const explicitlyIsometricTempo = /\b(?:iso|isometr|hold|maintien)\b/.test(normalizedTempo);
+
+  if (hasDynamicPlankAction && !explicitlyIsometricTempo) return false;
+
   const merged = normalizeText(`${name ?? ""} ${tempo ?? ""}`);
   return /gainage|plank|planche|iso\b|isometr|hold|tenir|maintien|floating/.test(merged);
 }

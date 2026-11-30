@@ -39,6 +39,7 @@ import {
   getExpertEmomLoggedValue,
   getExpertSetLoggedValue,
   getTimedDurationSeconds,
+  isTimedByName as isExerciseTimedByName,
 } from "@/lib/session-prescription";
 import {
   aggregateEmomRepsByExercise,
@@ -169,10 +170,7 @@ function parseDurationSeconds(reps?: string | number | null): number | null {
 }
 
 /** Detects timed isometric exercises by name/tempo keywords. */
-function isTimedByName(name: string, tempo?: string | null): boolean {
-  const t = `${name} ${tempo ?? ""}`.toLowerCase();
-  return /gainage|plank|planche|iso\b|hold|tenir|maintien|floating/.test(t);
-}
+
 
 /** True if a timed exercise is performed per side/leg → one chrono per side.
  *  Ex: "30s/côté", "30s par jambe", "30s/jambe", "20s chaque côté". */
@@ -1638,7 +1636,7 @@ export function LiveSession({
     const bodyweight = isBodyweight(step.exercise.charge);
     const durationMode =
       isDurationReps(step.exercise.reps) ||
-      isTimedByName(step.exercise.name, step.exercise.tempo);
+      isExerciseTimedByName(step.exercise.name, step.exercise.tempo);
 
     // Validation contextuelle
     if (l.rpe == null) {
@@ -3570,7 +3568,7 @@ export function LiveSession({
   const bodyweight = isBodyweight(setStep.exercise.charge);
   const isTimed =
     isDurationReps(setStep.exercise.reps) ||
-    isTimedByName(setStep.exercise.name, setStep.exercise.tempo);
+    isExerciseTimedByName(setStep.exercise.name, setStep.exercise.tempo);
   const durationMode = isDurationReps(setStep.exercise.reps) || isTimed;
   const timedSecs = getTimedDurationSeconds(setStep.exercise);
   const timedRounds = isTimed ? parseTimedRounds(setStep.exercise.reps, setStep.exercise.name) : 1;
