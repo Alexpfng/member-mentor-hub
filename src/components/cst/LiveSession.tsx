@@ -1263,6 +1263,8 @@ export function LiveSession({
   // Mode expert : la fin de séance fait ses propres écritures DB (pas via onFinish),
   // il lui faut donc son propre indicateur « en cours » pour le retour visuel.
   const [expertFinishing, setExpertFinishing] = useState(false);
+  const [finalizing, setFinalizing] = useState(false);
+  const finalizeRequestRef = useRef(false);
   const [expertOverviewPickerFor, setExpertOverviewPickerFor] = useState<string | null>(null);
   const [stepIdx, setStepIdx] = useState(snap?.stepIdx ?? 0);
   const [logging, setLogging] = useState<null | {
@@ -1928,6 +1930,9 @@ export function LiveSession({
   }
 
   async function finalizeSession(noteOverride?: string) {
+    if (finalizeRequestRef.current) return;
+    finalizeRequestRef.current = true;
+    setFinalizing(true);
     try {
       if (techniqueUploadQueue?.items.length) {
         if (techniqueUploadQueue.uploading) {
@@ -1952,6 +1957,9 @@ export function LiveSession({
       }
     } catch {
       /* échec déjà signalé (toast) ; on garde le snapshot pour réessayer */
+    } finally {
+      finalizeRequestRef.current = false;
+      setFinalizing(false);
     }
   }
 
@@ -2538,13 +2546,13 @@ export function LiveSession({
                 </button>
                 <button
                   onClick={submitEarlyFinishReason}
-                  disabled={finishing || expertFinishing}
+                  disabled={finishing || expertFinishing || finalizing}
                   className="cst-btn cst-btn-primary"
                   style={{
                     flex: 1.4,
                     padding: "13px 0",
                     fontSize: 12,
-                    opacity: finishing || expertFinishing ? 0.6 : 1,
+                    opacity: finishing || expertFinishing || finalizing ? 0.6 : 1,
                   }}
                 >
                   ENVOYER ET TERMINER
@@ -2913,16 +2921,16 @@ export function LiveSession({
 
           <button
             onClick={requestFinishSession}
-            disabled={finishing || expertFinishing}
+            disabled={finishing || expertFinishing || finalizing}
             className="cst-btn cst-btn-primary"
             style={{
               width: "100%",
               padding: "18px 0",
               fontSize: 14,
-              opacity: finishing || expertFinishing ? 0.6 : 1,
+              opacity: finishing || expertFinishing || finalizing ? 0.6 : 1,
             }}
           >
-            {finishing || expertFinishing ? t("ENREGISTREMENT…") : t("TERMINER LA SÉANCE ✓")}
+            {finishing || expertFinishing || finalizing ? t("ENREGISTREMENT…") : t("TERMINER LA SÉANCE ✓")}
           </button>
         </div>
         {renderOverlays()}

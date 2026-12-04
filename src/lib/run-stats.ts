@@ -89,11 +89,9 @@ export function extractionToFormValues(
 ): RunFormValues {
   const distanceKm = ext?.distanceKm ?? null;
   const durationMin = ext?.durationMin ?? null;
-  let pace = ext?.pacePerKm ? formatPace(parsePaceToSec(ext.pacePerKm)) : "";
-  if (!pace) {
-    const derived = derivePaceSecPerKm(distanceKm, durationMin != null ? durationMin * 60 : null);
-    pace = formatPace(derived);
-  }
+  // Distance + moving duration give the most reliable pace; screenshot OCR can misread it.
+  const derived = derivePaceSecPerKm(distanceKm, durationMin != null ? durationMin * 60 : null);
+  const pace = formatPace(derived) || (ext?.pacePerKm ? formatPace(parsePaceToSec(ext.pacePerKm)) : "");
   return {
     distanceKm: distanceKm != null ? frNum(distanceKm) : "",
     durationMin: durationMin != null ? String(durationMin) : "",
