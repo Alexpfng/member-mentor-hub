@@ -71,13 +71,14 @@ export function normalizeStravaActivityCard(
   const avgHr = toNumber(activity.average_heartrate ?? fromRaw(raw, "average_heartrate"));
   const averageSpeedMps = toNumber(activity.average_speed_mps ?? fromRaw(raw, "average_speed"));
   const distanceKm = distanceM != null ? round2(distanceM / 1000) : null;
-  const paceTimeSec = elapsedSec != null && elapsedSec > 0 ? elapsedSec : durationSec;
   const paceSecPerKm =
-    distanceM != null && distanceM > 0 && paceTimeSec != null && paceTimeSec > 0
-      ? Math.round((paceTimeSec * 1000) / distanceM)
+    distanceM != null && distanceM > 0 && durationSec != null && durationSec > 0
+      ? Math.round((durationSec * 1000) / distanceM)
       : averageSpeedMps != null && averageSpeedMps > 0
         ? Math.round(1000 / averageSpeedMps)
-        : null;
+        : elapsedSec != null && distanceM != null && elapsedSec > 0 && distanceM > 0
+          ? Math.round((elapsedSec * 1000) / distanceM)
+          : null;
 
   return {
     activityId,
