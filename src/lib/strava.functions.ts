@@ -95,14 +95,13 @@ export function mapStravaActivityToRunMetrics(activity: StravaActivityLike): Run
     activity.average_heartrate != null ? Math.round(Number(activity.average_heartrate)) : null;
 
   let paceSecPerKm: number | null = null;
-  if (activity.distance != null && Number(activity.distance) > 0 && elapsedSec != null && elapsedSec > 0) {
-    // Strava's average_speed uses pause-trimmed moving time; use elapsed time
-    // for the same average pace athletes see in their workout summary.
-    paceSecPerKm = Math.round((elapsedSec * 1000) / Number(activity.distance));
+  if (activity.distance != null && Number(activity.distance) > 0 && durationSec != null && durationSec > 0) {
+    // Strava reports pace from moving time; elapsed time can include pauses.
+    paceSecPerKm = Math.round((durationSec * 1000) / Number(activity.distance));
   } else if (activity.average_speed != null && Number(activity.average_speed) > 0) {
     paceSecPerKm = Math.round(1000 / Number(activity.average_speed));
-  } else if (distanceKm && durationSec) {
-    paceSecPerKm = Math.round(durationSec / distanceKm);
+  } else if (activity.distance != null && Number(activity.distance) > 0 && elapsedSec != null && elapsedSec > 0) {
+    paceSecPerKm = Math.round((elapsedSec * 1000) / Number(activity.distance));
   }
 
   return {
