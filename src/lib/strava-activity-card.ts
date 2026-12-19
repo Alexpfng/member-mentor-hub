@@ -1,3 +1,5 @@
+import { stravaPaceSecPerKm } from "./strava-pace";
+
 export type StravaActivityCardData = {
   activityId: number | null;
   title: string;
@@ -71,14 +73,13 @@ export function normalizeStravaActivityCard(
   const avgHr = toNumber(activity.average_heartrate ?? fromRaw(raw, "average_heartrate"));
   const averageSpeedMps = toNumber(activity.average_speed_mps ?? fromRaw(raw, "average_speed"));
   const distanceKm = distanceM != null ? round2(distanceM / 1000) : null;
-  const paceSecPerKm =
-    distanceM != null && distanceM > 0 && durationSec != null && durationSec > 0
-      ? Math.round((durationSec * 1000) / distanceM)
-      : averageSpeedMps != null && averageSpeedMps > 0
-        ? Math.round(1000 / averageSpeedMps)
-        : elapsedSec != null && distanceM != null && elapsedSec > 0 && distanceM > 0
-          ? Math.round((elapsedSec * 1000) / distanceM)
-          : null;
+  const paceSecPerKm = stravaPaceSecPerKm({
+    distance: distanceM,
+    moving_time: durationSec,
+    elapsed_time: elapsedSec,
+    average_speed: averageSpeedMps,
+    workout_type: fromRaw(raw, "workout_type"),
+  });
 
   return {
     activityId,

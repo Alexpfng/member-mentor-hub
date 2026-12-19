@@ -3,6 +3,7 @@ import { z } from "zod";
 import { requireSupabaseAuth } from "@/integrations/supabase/auth-middleware";
 import { supabaseAdmin } from "@/integrations/supabase/client.server";
 import type { RunExtraction, RunMetrics } from "@/lib/run-stats";
+import { runPaceFields, savedPaceSecPerKm } from "./strava-pace";
 
 /* ---------------------------------------------------------------------------
    Analyse de course par capture d'écran (Lovable AI Gateway) + persistance
@@ -167,7 +168,7 @@ async function fetchPreviousRun(
 ): Promise<RunMetrics | null> {
   const { data } = await supabaseAdmin
     .from("run_stats")
-    .select("distance_km, duration_sec, elevation_m, avg_hr, pace_sec_per_km, rpe, session_id")
+    .select(`distance_km, duration_sec, elevation_m, avg_hr, ${runPaceFields}, rpe, session_id`)
     .eq("member_id", memberId)
     .neq("session_id", exceptSessionId)
     .order("created_at", { ascending: false })
@@ -179,7 +180,7 @@ async function fetchPreviousRun(
     durationSec: data.duration_sec,
     elevationM: data.elevation_m,
     avgHr: data.avg_hr,
-    paceSecPerKm: data.pace_sec_per_km,
+    paceSecPerKm: savedPaceSecPerKm(data),
     rpe: data.rpe,
   };
 }
