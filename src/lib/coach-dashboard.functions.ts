@@ -5,6 +5,7 @@ import { supabaseAdmin } from "@/integrations/supabase/client.server";
 import { filterRecentSessionsForCoach } from "@/lib/coach-recent-sessions";
 import type { RunMetrics } from "@/lib/run-stats";
 import { normalizeStravaActivityCard } from "@/lib/strava-activity-card";
+import { runPaceFields, savedPaceSecPerKm, type SavedPaceRow } from "./strava-pace";
 import {
   buildEffectivePainProgramStructure,
   buildAthleteCoachSummary,
@@ -953,25 +954,26 @@ export const getSessionDetail = createServerFn({ method: "GET" })
     // Stats de course structurées + course précédente (pour la comparaison côté coach)
     let runStats: RunMetrics | null = null;
     let runPrevious: RunMetrics | null = null;
-    const toRunMetrics = (r: {
-      distance_km: number | null;
-      duration_sec: number | null;
-      elevation_m: number | null;
-      avg_hr: number | null;
-      pace_sec_per_km: number | null;
-      rpe: number | null;
-    }): RunMetrics => ({
+    const toRunMetrics = (
+      r: SavedPaceRow & {
+        distance_km: number | null;
+        duration_sec: number | null;
+        elevation_m: number | null;
+        avg_hr: number | null;
+        rpe: number | null;
+      },
+    ): RunMetrics => ({
       distanceKm: r.distance_km != null ? Number(r.distance_km) : null,
       durationSec: r.duration_sec,
       elevationM: r.elevation_m,
       avgHr: r.avg_hr,
-      paceSecPerKm: r.pace_sec_per_km,
+      paceSecPerKm: savedPaceSecPerKm(r),
       rpe: r.rpe,
     });
     {
       const { data: rs } = await supabaseAdmin
         .from("run_stats")
-        .select("distance_km, duration_sec, elevation_m, avg_hr, pace_sec_per_km, rpe, created_at")
+        .select(`distance_km, duration_sec, elevation_m, avg_hr, ${runPaceFields}, rpe, created_at`)
         .eq("session_id", data.sessionId)
         .maybeSingle();
       if (rs) {
@@ -979,7 +981,7 @@ export const getSessionDetail = createServerFn({ method: "GET" })
         const { data: prev } = await supabaseAdmin
           .from("run_stats")
           .select(
-            "distance_km, duration_sec, elevation_m, avg_hr, pace_sec_per_km, rpe, created_at",
+            `distance_km, duration_sec, elevation_m, avg_hr, ${runPaceFields}, rpe, created_at`,
           )
           .eq("member_id", sessR.data.member_id)
           .neq("session_id", data.sessionId)

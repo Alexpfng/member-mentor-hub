@@ -3,6 +3,7 @@ import { z } from "zod";
 import { requireSupabaseAuth } from "@/integrations/supabase/auth-middleware";
 import { supabaseAdmin } from "@/integrations/supabase/client.server";
 import type { RunMetrics } from "@/lib/run-stats";
+import { stravaPaceSecPerKm } from "./strava-pace";
 import { upsertRunStats } from "@/lib/run.functions";
 import { mergeAssignmentWeeks } from "@/lib/program-weeks";
 import { matchStravaActivityToSession, type StravaSessionCandidate } from "./strava-match";
@@ -12,6 +13,7 @@ type StravaActivityLike = {
   id?: number | null;
   type?: string | null;
   sport_type?: string | null;
+  workout_type?: number | null;
   name?: string | null;
   start_date?: string | null;
   distance?: number | null;
@@ -86,7 +88,6 @@ export function mapStravaActivityToRunMetrics(activity: StravaActivityLike): Run
   const distanceKm =
     activity.distance != null ? Math.round((Number(activity.distance) / 1000) * 100) / 100 : null;
   const durationSec = activity.moving_time != null ? Number(activity.moving_time) : null;
-  const elapsedSec = activity.elapsed_time != null ? Number(activity.elapsed_time) : null;
   const elevationM =
     activity.total_elevation_gain != null
       ? Math.round(Number(activity.total_elevation_gain))
@@ -94,22 +95,12 @@ export function mapStravaActivityToRunMetrics(activity: StravaActivityLike): Run
   const avgHr =
     activity.average_heartrate != null ? Math.round(Number(activity.average_heartrate)) : null;
 
-  let paceSecPerKm: number | null = null;
-  if (activity.distance != null && Number(activity.distance) > 0 && durationSec != null && durationSec > 0) {
-    // Strava reports pace from moving time; elapsed time can include pauses.
-    paceSecPerKm = Math.round((durationSec * 1000) / Number(activity.distance));
-  } else if (activity.average_speed != null && Number(activity.average_speed) > 0) {
-    paceSecPerKm = Math.round(1000 / Number(activity.average_speed));
-  } else if (activity.distance != null && Number(activity.distance) > 0 && elapsedSec != null && elapsedSec > 0) {
-    paceSecPerKm = Math.round((elapsedSec * 1000) / Number(activity.distance));
-  }
-
   return {
     distanceKm,
     durationSec,
     elevationM,
     avgHr,
-    paceSecPerKm,
+    paceSecPerKm: stravaPaceSecPerKm(activity),
     rpe: null,
   };
 }

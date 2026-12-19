@@ -1,3 +1,4 @@
+import { runPaceFields, savedPaceSecPerKm } from "./strava-pace";
 import { createServerFn } from "@tanstack/react-start";
 import { z } from "zod";
 
@@ -137,7 +138,7 @@ export const getCommunityFeed = createServerFn({ method: "GET" })
       sessionIds.length > 0
         ? await supabaseAdmin
             .from("run_stats")
-            .select("session_id, distance_km, pace_sec_per_km, elevation_m")
+            .select(`session_id, distance_km, ${runPaceFields}, elevation_m`)
             .in("session_id", sessionIds)
         : { data: [] };
     const runBySession = new Map(
@@ -145,7 +146,7 @@ export const getCommunityFeed = createServerFn({ method: "GET" })
         r.session_id,
         {
           distanceKm: r.distance_km,
-          paceSecPerKm: r.pace_sec_per_km,
+          paceSecPerKm: savedPaceSecPerKm(r),
           elevationM: r.elevation_m,
         },
       ]),
