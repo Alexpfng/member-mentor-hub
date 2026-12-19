@@ -414,6 +414,12 @@ const EN: Record<string, string> = {
     "Add waypoints. The route follows real paths thanks to automatic routing.",
   "AJOUTER DEPUIS LA BIBLIOTHÈQUE": "ADD FROM LIBRARY",
   "Allure (/km)": "Pace (/km)",
+  "Allure retenue": "Selected pace",
+  "Allure calculée": "Calculated pace",
+  "Complète les minutes et les secondes (00 à 59) ou laisse les deux champs vides.":
+    "Enter minutes and seconds (00 to 59) or leave both fields blank.",
+  "Laisse les deux champs vides pour calculer l’allure avec la distance et la durée.":
+    "Leave both fields blank to calculate pace from distance and time.",
   "Amplitude et contrôle articulaire": "Range of motion and joint control",
   "Antéversion vs Rétroversion": "Anterior vs Posterior tilt",
   "Approche l'échec en fin de série": "Get close to failure at the end of the set",

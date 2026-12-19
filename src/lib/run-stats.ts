@@ -43,19 +43,20 @@ export function parseNum(input: string | number | null | undefined): number | nu
   return isFinite(n) ? n : null;
 }
 
-/** "5:50" ou "5:50 /km" → 350 (secondes par km). Accepte aussi "5.5" (min décimales). */
+/** Allure de montre en m:ss/km. Sur mobile, une virgule ou un point
+ * devant deux chiffres remplace les deux-points (8,30 = 8 min 30 s). */
 export function parsePaceToSec(input: string | null | undefined): number | null {
   if (!input) return null;
-  const s = input.trim();
-  const mmss = s.match(/(\d{1,2})\s*[:'’]\s*(\d{1,2})/);
-  if (mmss) {
-    const min = parseInt(mmss[1], 10);
-    const sec = parseInt(mmss[2], 10);
-    if (isFinite(min) && isFinite(sec)) return min * 60 + sec;
-  }
-  const dec = parseNum(s);
-  if (dec != null) return Math.round(dec * 60); // minutes décimales → secondes
-  return null;
+  const pace = input.trim().replace(/\s*(?:min\s*)?\/\s*km$/i, "").trim();
+  const match = pace.match(/^(\d{1,2})(?:\s*([:'’′.,])\s*(\d{1,2})\s*(?:["”″]|''|’’)?)?$/);
+  if (!match) return null;
+  const [, minutes, separator, digits] = match;
+  // Compatibilité avec les anciennes minutes décimales à un chiffre (5.5 = 5:30).
+  const decimal = (separator === "," || separator === ".") && digits.length === 1;
+  const seconds = Number(digits ?? 0) * (decimal ? 6 : 1);
+  if (seconds >= 60) return null;
+  const total = Number(minutes) * 60 + seconds;
+  return total > 0 && total <= 3600 ? total : null;
 }
 
 /** 350 → "5:50". */
@@ -89,9 +90,11 @@ export function extractionToFormValues(
 ): RunFormValues {
   const distanceKm = ext?.distanceKm ?? null;
   const durationMin = ext?.durationMin ?? null;
-  // Distance + moving duration give the most reliable pace; screenshot OCR can misread it.
-  const derived = derivePaceSecPerKm(distanceKm, durationMin != null ? durationMin * 60 : null);
-  const pace = formatPace(derived) || (ext?.pacePerKm ? formatPace(parsePaceToSec(ext.pacePerKm)) : "");
+  // La durée totale affichée peut inclure les pauses ou être arrondie à la minute.
+  const pace = formatPace(
+    parsePaceToSec(ext?.pacePerKm) ??
+      derivePaceSecPerKm(distanceKm, durationMin != null ? durationMin * 60 : null),
+  );
   return {
     distanceKm: distanceKm != null ? frNum(distanceKm) : "",
     durationMin: durationMin != null ? String(durationMin) : "",
@@ -108,8 +111,10 @@ export function formValuesToMetrics(
   const distanceKm = parseNum(v.distanceKm ?? null);
   const durationMin = parseNum(v.durationMin ?? null);
   const durationSec = durationMin != null ? Math.round(durationMin * 60) : null;
-  let paceSecPerKm = parsePaceToSec(v.pace ?? null);
-  if (paceSecPerKm == null) paceSecPerKm = derivePaceSecPerKm(distanceKm, durationSec);
+  // Une saisie incorrecte doit pouvoir être signalée, jamais remplacée en silence.
+  const paceSecPerKm = v.pace?.trim()
+    ? parsePaceToSec(v.pace)
+    : derivePaceSecPerKm(distanceKm, durationSec);
   return {
     distanceKm,
     durationSec,

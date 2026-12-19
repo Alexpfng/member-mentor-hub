@@ -8,7 +8,13 @@ import { ProgramBlocks } from "./ProgramBlocks";
 import { RunStatsCapture } from "./RunStatsCapture";
 import { RunComparisonCard } from "./RunComparisonCard";
 import { finishRunningSession } from "@/lib/run.functions";
-import { formValuesToMetrics, type RunExtraction, type RunMetrics } from "@/lib/run-stats";
+import {
+  formatPace,
+  formValuesToMetrics,
+  parsePaceToSec,
+  type RunExtraction,
+  type RunMetrics,
+} from "@/lib/run-stats";
 import { useI18n } from "@/lib/i18n";
 export { isRunningSession } from "@/lib/running-session-detect";
 
@@ -19,7 +25,6 @@ type Report = {
   durationMin: string;
   elevationM: string;
   avgHr: string;
-  pace: string;
   rpe: number | null;
   note: string;
   feeling: number | null;
@@ -50,7 +55,6 @@ export function RunningSession({
     durationMin: "",
     elevationM: "",
     avgHr: "",
-    pace: "",
     rpe: null,
     note: "",
     feeling: null,
@@ -66,12 +70,41 @@ export function RunningSession({
   const [screenshotMediaId, setScreenshotMediaId] = useState<string | null>(null);
   const [confidence, setConfidence] = useState<number | null>(null);
   const [rawExtraction, setRawExtraction] = useState<RunExtraction | null>(null);
+  const [manualPace, setManualPace] = useState<{ min: string; sec: string } | null>(null);
+  const paceRef = useRef<HTMLFieldSetElement>(null);
   const [comparison, setComparison] = useState<{
     previous: RunMetrics | null;
     current: RunMetrics;
   } | null>(null);
 
   const set = <K extends keyof Report>(k: K, v: Report[K]) => setReport((r) => ({ ...r, [k]: v }));
+
+  // Une capture tardive ne doit pas écraser la saisie. Sans allure explicite,
+  // le calcul suit les corrections de distance et de durée jusqu'à l'envoi.
+  const [min, sec = ""] = formatPace(parsePaceToSec(rawExtraction?.pacePerKm)).split(":");
+  const pace = manualPace ?? { min, sec };
+  const hasPace = Boolean(pace.min || pace.sec);
+  const metrics = formValuesToMetrics({
+    ...report,
+    pace: hasPace ? `${pace.min}:${pace.sec}` : "",
+  });
+  const validMin = /^\d{1,2}$/.test(pace.min) && Number(pace.min) <= 60;
+  const validSec = /^[0-5]?\d$/.test(pace.sec);
+  const invalidPace = hasPace && (!validMin || !validSec || metrics.paceSecPerKm == null);
+  const invalidPart = validMin && !validSec ? "sec" : "min";
+
+  function changePace(part: "min" | "sec", value: string) {
+    // Accepte aussi une allure entière collée dans l'un des deux champs.
+    if (/[:'’′.,]\s*\d{2}/.test(value)) {
+      const parsed = parsePaceToSec(value);
+      if (parsed != null) {
+        const [min, sec] = formatPace(parsed).split(":");
+        setManualPace({ min, sec });
+        return;
+      }
+    }
+    setManualPace({ ...pace, [part]: value });
+  }
 
   async function handleMedia(files: FileList | null) {
     if (!files?.length) return;
@@ -103,17 +136,13 @@ export function RunningSession({
   }
 
   async function submit() {
+    if (invalidPace) {
+      paceRef.current?.querySelector<HTMLInputElement>('input[aria-invalid="true"]')?.focus();
+      return;
+    }
     setSubmitting(true);
     setError("");
     try {
-      const metrics = formValuesToMetrics({
-        distanceKm: report.distanceKm,
-        durationMin: report.durationMin,
-        elevationM: report.elevationM,
-        avgHr: report.avgHr,
-        pace: report.pace,
-        rpe: report.rpe,
-      });
       const res = await finishRun({
         data: {
           sessionId,
@@ -294,7 +323,6 @@ export function RunningSession({
               durationMin: form.durationMin || r.durationMin,
               elevationM: form.elevationM || r.elevationM,
               avgHr: form.avgHr || r.avgHr,
-              pace: form.pace || r.pace,
             }));
             setSource("screenshot");
             setScreenshotMediaId(meta.screenshotMediaId);
@@ -334,13 +362,49 @@ export function RunningSession({
             onChange={(v) => set("avgHr", v)}
             placeholder="142"
           />
-          <RunInput
-            label={t("Allure (/km)")}
-            value={report.pace}
-            onChange={(v) => set("pace", v)}
-            placeholder="5:50"
-          />
         </div>
+
+        <fieldset
+          ref={paceRef}
+          disabled={submitting}
+          style={{ border: 0, margin: 0, padding: 0, minWidth: 0 }}
+        >
+          <legend className="cst-mono" style={{ fontSize: 10, opacity: 0.75, marginBottom: 6 }}>
+            {t("Allure (/km)")}
+          </legend>
+          <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: 10 }}>
+            {(["min", "sec"] as const).map((part) => (
+              <label
+                key={part}
+                style={{ display: "flex", alignItems: "center", gap: 6, minWidth: 0 }}
+              >
+                <input
+                  type="text"
+                  inputMode="numeric"
+                  className="cst-input"
+                  style={{ padding: 12, fontSize: 18, textAlign: "center", minWidth: 0 }}
+                  placeholder="—"
+                  value={pace[part]}
+                  onChange={(e) => changePace(part, e.target.value)}
+                  aria-invalid={invalidPace && part === invalidPart}
+                  aria-describedby="pace-hint"
+                />
+                <span>{part === "min" ? "min" : "s"}</span>
+              </label>
+            ))}
+          </div>
+          <div
+            id="pace-hint"
+            aria-live="polite"
+            style={{ marginTop: 6, fontSize: 13, color: invalidPace ? "#F4A79F" : "inherit" }}
+          >
+            {invalidPace
+              ? t("Complète les minutes et les secondes (00 à 59) ou laisse les deux champs vides.")
+              : metrics.paceSecPerKm != null
+                ? `${hasPace ? t("Allure retenue") : t("Allure calculée")} · ${formatPace(metrics.paceSecPerKm)} /km`
+                : t("Laisse les deux champs vides pour calculer l’allure avec la distance et la durée.")}
+          </div>
+        </fieldset>
 
         <div style={{ display: "flex", flexDirection: "column", gap: 8 }}>
           <div className="cst-mono" style={{ fontSize: 10, opacity: 0.6, letterSpacing: "0.18em" }}>
