@@ -416,6 +416,7 @@ const EN: Record<string, string> = {
   "Allure (/km)": "Pace (/km)",
   "Saisis une allure valide, par exemple 5,59 ou 5:59.": "Enter a valid pace, for example 5,59 or 5:59.",
   "Allure : minutes et secondes (5,59 = 5 min 59 s).": "Pace: minutes and seconds (5,59 = 5 min 59 s).",
+  "Allure : minutes et secondes (5:59 = 5 min 59 s).": "Pace: minutes and seconds (5:59 = 5 min 59 s).",
   "Amplitude et contrôle articulaire": "Range of motion and joint control",
   "Antéversion vs Rétroversion": "Anterior vs Posterior tilt",
   "Approche l'échec en fin de série": "Get close to failure at the end of the set",
