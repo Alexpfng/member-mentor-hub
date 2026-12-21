@@ -43,18 +43,21 @@ export function parseNum(input: string | number | null | undefined): number | nu
   return isFinite(n) ? n : null;
 }
 
-/** "5:50" ou "5:50 /km" → 350 (secondes par km). Accepte aussi "5.5" (min décimales). */
+/** "5:50", "5,50" ou "5.50" → 350 secondes par km. */
 export function parsePaceToSec(input: string | null | undefined): number | null {
   if (!input) return null;
-  const s = input.trim();
-  const mmss = s.match(/(\d{1,2})\s*[:'’]\s*(\d{1,2})/);
+  const s = input.trim().replace(/\s*\/\s*km\s*$/i, "").trim();
+  const mmss = s.match(/^(\d{1,2})\s*[:'’.,]\s*(\d{2})$/) || s.match(/^(\d{1,2})\s*[:'’]\s*(\d)$/);
   if (mmss) {
     const min = parseInt(mmss[1], 10);
     const sec = parseInt(mmss[2], 10);
-    if (isFinite(min) && isFinite(sec)) return min * 60 + sec;
+    return sec < 60 && min * 60 + sec > 0 ? min * 60 + sec : null;
   }
-  const dec = parseNum(s);
-  if (dec != null) return Math.round(dec * 60); // minutes décimales → secondes
+  // Conserver les anciennes valeurs en minutes décimales à un seul chiffre.
+  if (/^\d{1,2}(?:[.,]\d)?$/.test(s)) {
+    const dec = Number(s.replace(",", "."));
+    return dec > 0 ? Math.round(dec * 60) : null;
+  }
   return null;
 }
 

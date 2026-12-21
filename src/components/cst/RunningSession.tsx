@@ -8,7 +8,7 @@ import { ProgramBlocks } from "./ProgramBlocks";
 import { RunStatsCapture } from "./RunStatsCapture";
 import { RunComparisonCard } from "./RunComparisonCard";
 import { finishRunningSession } from "@/lib/run.functions";
-import { formValuesToMetrics, type RunExtraction, type RunMetrics } from "@/lib/run-stats";
+import { formValuesToMetrics, parsePaceToSec, type RunExtraction, type RunMetrics } from "@/lib/run-stats";
 import { useI18n } from "@/lib/i18n";
 export { isRunningSession } from "@/lib/running-session-detect";
 
@@ -103,6 +103,10 @@ export function RunningSession({
   }
 
   async function submit() {
+    if (report.pace.trim() && parsePaceToSec(report.pace) == null) {
+      setError(t("Saisis une allure valide, par exemple 5,59 ou 5:59."));
+      return;
+    }
     setSubmitting(true);
     setError("");
     try {
@@ -338,8 +342,11 @@ export function RunningSession({
             label={t("Allure (/km)")}
             value={report.pace}
             onChange={(v) => set("pace", v)}
-            placeholder="5:50"
+            placeholder="5,50"
           />
+        </div>
+        <div style={{ fontSize: 12, opacity: 0.75 }}>
+          {t("Allure : minutes et secondes (5,59 = 5 min 59 s).")}
         </div>
 
         <div style={{ display: "flex", flexDirection: "column", gap: 8 }}>
