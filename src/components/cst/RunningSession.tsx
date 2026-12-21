@@ -342,11 +342,12 @@ export function RunningSession({
             label={t("Allure (/km)")}
             value={report.pace}
             onChange={(v) => set("pace", v)}
-            placeholder="5,50"
+            placeholder="5:50"
+            inputMode="text"
           />
         </div>
         <div style={{ fontSize: 12, opacity: 0.75 }}>
-          {t("Allure : minutes et secondes (5,59 = 5 min 59 s).")}
+          {t("Allure : minutes et secondes (5:59 = 5 min 59 s).")}
         </div>
 
         <div style={{ display: "flex", flexDirection: "column", gap: 8 }}>
@@ -518,11 +519,13 @@ function RunInput({
   value,
   onChange,
   placeholder,
+  inputMode = "decimal",
 }: {
   label: string;
   value: string;
   onChange: (v: string) => void;
   placeholder: string;
+  inputMode?: "decimal" | "text";
 }) {
   return (
     <label style={{ display: "flex", flexDirection: "column", gap: 4 }}>
@@ -531,7 +534,10 @@ function RunInput({
       </span>
       <input
         type="text"
-        inputMode="decimal"
+        inputMode={inputMode}
+        autoCorrect="off"
+        autoCapitalize="off"
+        spellCheck={false}
         value={value}
         onChange={(e) => onChange(e.target.value)}
         placeholder={placeholder}
