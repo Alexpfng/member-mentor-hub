@@ -1,3 +1,6 @@
+Warning: truncated output (original token count: 52559)
+Total output lines: 6032
+
 /* ColosmartTraining — Séance interactive guidée
    Un écran = une action. Chrono auto. Aucun scroll-fest. */
 import React, { useEffect, useMemo, useRef, useState } from "react";
@@ -13,9 +16,8 @@ import {
   allExercisesDone,
   buildExerciseOverview,
   groupExpertRecapByExercise,
-  isExerciseDone,
   markExerciseSkippedForPain,
-  nextUndoneExerciseName,
+  nextUndoneStepIndex,
   type ExpertSavedStep,
   type SessionProgressStep,
 } from "@/lib/live-session-progress";
@@ -1480,19 +1482,6 @@ export function LiveSession({
   );
   const expertRecapGroups = useMemo(() => groupExpertRecapByExercise(savedByStep), [savedByStep]);
 
-  // Étape d'entrée d'un exercice : le brief de son bloc, ou directement l'écran
-  // EMOM / circuit pour les blocs qui n'ont pas de brief. Sert au saut manuel
-  // (« choisir un exercice ») comme au renvoi automatique vers un exo non fait.
-  function entryStepIndexFor(name: string): number {
-    return steps.findIndex((s) =>
-      s.kind === "set" || s.kind === "emom"
-        ? s.exercise.name === name
-        : s.kind === "brief" || s.kind === "circuit"
-          ? s.exercises.some((e) => e.name === name)
-          : false,
-    );
-  }
-
   function stepExerciseName(step: Step | undefined): string | null {
     if (!step) return null;
     if (step.kind === "set" || step.kind === "emom") return step.exercise.name;
@@ -1500,17 +1489,21 @@ export function LiveSession({
     return null;
   }
 
-  function currentExerciseName(): string | null {
-    return stepExerciseName(current);
+  function entryStepIndexFor(name: string): number {
+    return steps.findIndex((step) =>
+      step.kind === "set" || step.kind === "emom"
+        ? step.exercise.name === name
+        : step.kind === "brief" || step.kind === "circuit"
+          ? step.exercises.some((exercise) => exercise.name === name)
+          : false,
+    );
   }
 
-  // Fin d'un exercice : on renvoie sur le prochain exo non fait ; s'il n'en reste
-  // aucun, la séance se termine. Le membre n'a plus à penser à repasser par le
-  // résumé pour rattraper un exo sauté (facile à oublier en pleine séance).
+  // Après un saut ou un retour depuis un exercice déjà fait, reprendre au premier
+  // step de travail encore vierge, sans retomber sur les steps déjà résolus.
   function advanceToNextUndoneOrRecap(map: Record<number, ExpertSavedStep>) {
-    const name = nextUndoneExerciseName(exerciseNames, progressSteps, map, currentExerciseName());
-    const target = name != null ? entryStepIndexFor(name) : -1;
-    if (name == null || target < 0) {
+    const target = nextUndoneStepIndex(progressSteps, map);
+    if (target == null) {
       setPhase("recap");
       return;
     }
@@ -1561,11 +1554,11 @@ export function LiveSession({
     // arrière), on saute directement au prochain non fait — jamais de série déjà
     // loggée à refaire.
     const nextIdx = stepIdx + 1;
-    const currentName = currentExerciseName();
+    const currentName = stepExerciseName(current);
     const nextName = stepExerciseName(steps[nextIdx]);
-    const crossesIntoDoneExo =
-      nextName != null && nextName !== currentName && isExerciseDone(nextName, progressSteps, map);
-    if (nextIdx > steps.length - 1 || crossesIntoDoneExo) {
+    const crossesIntoResolvedStep =
+      nextName != null && nextName !== currentName && map[nextIdx] != null;
+    if (nextIdx > steps.length - 1 || crossesIntoResolvedStep) {
       advanceToNextUndoneOrRecap(map);
       return;
     }
@@ -1800,9 +1793,8 @@ export function LiveSession({
     setValidationError(null);
     setTimedDone(false);
 
-    const nextName = nextUndoneExerciseName(exerciseNames, progressSteps, nextSaved, exerciseName);
-    const target = nextName != null ? entryStepIndexFor(nextName) : -1;
-    if (nextName == null || target < 0) {
+    const target = nextUndoneStepIndex(progressSteps, nextSaved);
+    if (target == null) {
       setPhase("recap");
       return;
     }
@@ -2823,270 +2815,7 @@ export function LiveSession({
                   <ExpertRecapRpeBadge
                     key={group.exerciseName}
                     group={group}
-                    value={expertRecapRpeByExercise[group.exerciseName] ?? null}
-                    comment={expertRecapCommentByExercise[group.exerciseName] ?? ""}
-                    open={expertRecapPickerFor === group.exerciseName}
-                    onToggle={() =>
-                      setExpertRecapPickerFor((current) =>
-                        current === group.exerciseName ? null : group.exerciseName,
-                      )
-                    }
-                    onChange={(value) => {
-                      setExpertRecapRpeByExercise((currentMap) => ({
-                        ...currentMap,
-                        [group.exerciseName]: value,
-                      }));
-                      setExpertRecapPickerFor(null);
-                    }}
-                    onCommentChange={(value) => {
-                      setExpertRecapCommentByExercise((currentMap) => ({
-                        ...currentMap,
-                        [group.exerciseName]: value,
-                      }));
-                    }}
-                    onClear={() => {
-                      setExpertRecapRpeByExercise((currentMap) => ({
-                        ...currentMap,
-                        [group.exerciseName]: null,
-                      }));
-                      setExpertRecapCommentByExercise((currentMap) => ({
-                        ...currentMap,
-                        [group.exerciseName]: "",
-                      }));
-                      setExpertRecapPickerFor(null);
-                    }}
-                  />
-                ))}
-              </div>
-            ) : (
-              <div style={{ display: "flex", flexDirection: "column", gap: 8 }}>
-                <div
-                  className="cst-mono"
-                  style={{ fontSize: 10, opacity: 0.6, letterSpacing: "0.18em" }}
-                >
-                  {t("CE QUE TU AS FAIT · COMMENTAIRE LIBRE PAR EXERCICE")}
-                </div>
-                {expertRecapGroups.map((group) => (
-                  <MemberRecapExerciseCard
-                    key={group.exerciseName}
-                    group={group}
-                    comment={expertRecapCommentByExercise[group.exerciseName] ?? ""}
-                    onCommentChange={(value) =>
-                      setExpertRecapCommentByExercise((currentMap) => ({
-                        ...currentMap,
-                        [group.exerciseName]: value,
-                      }))
-                    }
-                  />
-                ))}
-              </div>
-            )}
-          </div>
-          {validationError && (
-            <div style={{ fontSize: 12, color: "#ff8a7a" }}>{validationError}</div>
-          )}
-
-          {/* Retour global de fin de séance → sessions.member_note (visible par le
-              coach sur la fiche séance et dans sa liste des dernières séances). */}
-          <div style={{ display: "flex", flexDirection: "column", gap: 6 }}>
-            <span
-              className="cst-mono"
-              style={{ fontSize: 10, opacity: 0.6, letterSpacing: "0.18em" }}
-            >
-              {t("UN MOT SUR LA SÉANCE (OPTIONNEL)")}
-            </span>
-            <textarea
-              defaultValue={sessionNote}
-              onChange={(e) => setSessionNote(e.target.value)}
-              placeholder="Fatigue, douleurs, matériel pris, ressenti général…"
-              rows={3}
-              maxLength={1000}
-              style={{
-                width: "100%",
-                resize: "vertical",
-                padding: "10px 12px",
-                fontSize: 13,
-                lineHeight: 1.4,
-                color: "#fff",
-                background: "rgba(255,255,255,0.05)",
-                border: "1px solid rgba(255,255,255,0.12)",
-                borderRadius: 6,
-                fontFamily: "inherit",
-              }}
-            />
-          </div>
-
-          {/* Session-level video share */}
-          <SessionMediaUploader sessionId={sessionId} userId={userId} />
-
-          <button
-            onClick={requestFinishSession}
-            disabled={finishing || expertFinishing || finalizing}
-            className="cst-btn cst-btn-primary"
-            style={{
-              width: "100%",
-              padding: "18px 0",
-              fontSize: 14,
-              opacity: finishing || expertFinishing || finalizing ? 0.6 : 1,
-            }}
-          >
-            {finishing || expertFinishing || finalizing ? t("ENREGISTREMENT…") : t("TERMINER LA SÉANCE ✓")}
-          </button>
-        </div>
-        {renderOverlays()}
-      </div>
-    );
-  }
-
-  /* ───────── REST ───────── */
-
-  if (phase === "rest" && current?.kind === "set") {
-    return (
-      <div style={shellStyle}>
-        {renderHeader()}
-        <RestScreen
-          seconds={current.restSeconds}
-          nextPreview={current.nextPreview ?? null}
-          currentExercise={current.exercise}
-          onDone={() => goNext()}
-          onVideo={() => setShowVideo(current.exercise)}
-          onCues={() => setShowCues(current.exercise)}
-        />
-        {renderOverlays()}
-      </div>
-    );
-  }
-
-  /* ───────── STEP ───────── */
-
-  if (!current) {
-    return (
-      <div style={shellStyle}>
-        <div style={{ padding: 22, opacity: 0.6 }}>{t("Aucune étape.")}</div>
-      </div>
-    );
-  }
-
-  const canGoPrevBlock = current.blockIdx > 0;
-  const canGoNextBlock = steps.some((s) => s.blockIdx > current.blockIdx);
-
-  /* ───────── EMOM step ───────── */
-
-  if (current.kind === "emom") {
-    return (
-      <div style={shellStyle}>
-        {renderHeader()}
-        <EmomScreen
-          key={`emom-${stepIdx}`}
-          exercise={current.exercise}
-          durationMin={current.durationMin}
-          repsPerMin={current.repsPerMin}
-          repsLabel={current.repsLabel}
-          alternating={current.alternating}
-          repsCycle={current.repsCycle}
-          emomMode={current.emomMode}
-          minutePlan={current.minutePlan}
-          sessionId={sessionId}
-          onFinish={(logs, emomRpe) => {
-            const computedReps =
-              sessionMode === "expert"
-                ? (getExpertEmomLoggedValue(current.exercise, logs.length) ??
-                  logs.reduce((s, l) => s + l, 0))
-                : logs.reduce((s, l) => s + l, 0);
-            const exerciseResults =
-              current.emomMode === "alternating-exercises"
-                ? aggregateEmomRepsByExercise(
-                    logs, current.minutePlan ?? [], current.exercise.name,
-                  )
-                : [{ exerciseName: current.exercise.name, reps: computedReps }];
-            // Persist EMOM results by exercise; redoing the block replaces its rows.
-            queueWrite(async () => {
-              const deletions = await Promise.all(
-                exerciseResults.map((result) =>
-                  supabase
-                    .from("set_logs")
-                    .delete()
-                    .eq("session_id", sessionId)
-                    .eq("exercise_name", result.exerciseName)
-                    .eq("set_number", 1),
-                ),
-              );
-              const deleteError = deletions.find(({ error }) => error)?.error;
-              if (deleteError) throw deleteError;
-              const { error } = await supabase.from("set_logs").insert(
-                exerciseResults.map((result) => ({
-                  session_id: sessionId,
-                  exercise_name: result.exerciseName,
-                  set_number: 1,
-                  reps: result.reps,
-                  rpe: normalizeExpertRpeForStorage(emomRpe),
-                  completed: true,
-                })),
-              );
-              if (error) throw error;
-            }, "emom set_logs insert failed");
-            const nextSaved = { ...savedByStep };
-            exerciseResults.forEach((result, index) => {
-              nextSaved[stepIdx + index / 100] = {
-                exo: result.exerciseName,
-                weight: null,
-                reps: result.reps,
-                rpe: emomRpe,
-              };
-            });
-            setSavedByStep(nextSaved);
-            // Mode expert : pré-remplit le RPE du récap final avec celui saisi
-            // sur l'écran EMOM, pour qu'il ne soit ni redemandé ni perdu.
-            if (sessionMode === "expert" && emomRpe != null) {
-              setExpertRecapRpeByExercise((prev) =>
-                exerciseResults.reduce(
-                  (next, result) =>
-                    next[result.exerciseName] != null
-                      ? next
-                      : { ...next, [result.exerciseName]: emomRpe },
-                  prev,
-                ),
-              );
-            }
-            goNext(nextSaved);
-          }}
-          onPain={() => setPainFor(current.exercise.name)}
-        />
-        {renderOverlays()}
-      </div>
-    );
-  }
-
-  /* ───────── Circuit step ───────── */
-
-  if (current.kind === "circuit") {
-    return (
-      <div style={shellStyle}>
-        {renderHeader()}
-        <CircuitScreen
-          key={`circuit-${stepIdx}`}
-          mode={current.mode}
-          exercises={current.exercises}
-          defaultTotalMin={current.defaultTotalMin}
-          workSecPerStation={current.workSecPerStation}
-          restSecBetween={current.restSecBetween}
-          blockLetter={current.blockLetter}
-          sessionId={sessionId}
-          onFinish={(circuitRpe) => {
-            // Persiste le circuit dans set_logs (1 ligne par exercice), comme les
-            // EMOM : sinon il est invisible côté coach, historique et pré-remplissage.
-            // Le RPE du circuit est porté par CHAQUE exercice du bloc : c'est le
-            // seul ressenti disponible pour eux, et l'écran d'adaptation lit les
-            // retours exercice par exercice.
-            queueWrite(async () => {
-              await Promise.all(
-                current.exercises.map((ex) =>
-                  supabase
-                    .from("set_logs")
-                    .delete()
-                    .eq("session_id", sessionId)
-                    .eq("exercise_name", ex.name)
-                    .eq("set_number", 1),
+                    v…2559 tokens truncated…         .eq("set_number", 1),
                 ),
               );
               const { error } = await supabase.from("set_logs").insert(

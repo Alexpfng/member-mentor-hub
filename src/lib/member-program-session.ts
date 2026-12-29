@@ -1,8 +1,5 @@
-import {
-  planningWeekBounds,
-  planningWeekBoundsForPublishedWeek,
-  normalizeWeekStartsOn,
-} from "@/lib/planning-weeks";
+import { planningWeekBoundsForPublishedWeek, normalizeWeekStartsOn } from "@/lib/planning-weeks";
+import { localDateISO } from "@/lib/local-date";
 
 export function getProgramSessionDayNumber(dayIndex: number) {
   return dayIndex + 1;
@@ -40,15 +37,55 @@ export function mapCurrentProgramSessions(
     )
     .sort((a, b) => (b.started_at ?? "").localeCompare(a.started_at ?? ""))[0];
 
-  for (const session of sessions) {
-    const week = session.week_number == null ? null : weeks[session.week_number - 1];
+  for (const session of [...sessions].sort((a, b) =>
+    (a.started_at ?? a.date ?? "").localeCompare(b.started_at ?? b.date ?? ""),
+  )) {
+    const sessionDate =
+      session.status === "completed" && session.ended_at
+        ? localDateISO(new Date(session.ended_at))
+        : session.date;
+    const storedWeek = session.week_number == null ? null : weeks[session.week_number - 1];
+    const storedBounds =
+      session.week_number == null
+        ? null
+        : planningWeekBoundsForPublishedWeek(
+            assignmentStartDate,
+            session.week_number,
+            publishedWeekStartDates?.[session.week_number],
+            { weekStartsOn: normalizeWeekStartsOn(weekStartsOn) },
+          );
+    const dateWeekNumber = sessionDate
+      ? weeks.findIndex((_, index) => {
+          const weekNumber = index + 1;
+          const bounds = planningWeekBoundsForPublishedWeek(
+            assignmentStartDate,
+            weekNumber,
+            publishedWeekStartDates?.[weekNumber],
+            { weekStartsOn: normalizeWeekStartsOn(weekStartsOn) },
+          );
+          return sessionDate >= bounds.weekStart && sessionDate <= bounds.weekEnd;
+        }) + 1
+      : 0;
+    const storedWeekContainsSession =
+      storedWeek != null &&
+      storedBounds != null &&
+      sessionDate != null &&
+      sessionDate >= storedBounds.weekStart &&
+      sessionDate <= storedBounds.weekEnd;
+    // The session's actual calendar week wins when an out-of-date plan left its
+    // stored week behind. Explicit catch-up sessions are already stored against
+    // their target week and continue to match their planned date.
+    const weekNumber =
+      storedWeekContainsSession || dateWeekNumber === 0 ? session.week_number : dateWeekNumber;
+    const week = weekNumber == null ? storedWeek : weeks[weekNumber - 1];
     const day = session.day_number == null ? null : week?.days?.[session.day_number - 1];
     if (
+      (session.program_id != null && session.program_id !== activeProgramId) ||
       !week ||
       !day ||
       day.type === "Repos" ||
-      !session.date ||
-      (assignmentStartDate && session.date < assignmentStartDate.slice(0, 10)) ||
+      !sessionDate ||
+      (assignmentStartDate && sessionDate < assignmentStartDate.slice(0, 10)) ||
       session.status !== "completed" ||
       !session.started_at ||
       !session.ended_at
@@ -56,23 +93,8 @@ export function mapCurrentProgramSessions(
       continue;
     }
 
-    const options = {
-      weekStartsOn: normalizeWeekStartsOn(weekStartsOn),
-    };
-    const publishedBounds = planningWeekBoundsForPublishedWeek(
-      assignmentStartDate,
-      session.week_number!,
-      publishedWeekStartDates?.[session.week_number!],
-      options,
-    );
-    const assignmentBounds = planningWeekBounds(assignmentStartDate, session.week_number!, options);
-    const isInPublishedWeek =
-      session.date >= publishedBounds.weekStart && session.date <= publishedBounds.weekEnd;
-    const isInAssignmentWeek =
-      session.date >= assignmentBounds.weekStart && session.date <= assignmentBounds.weekEnd;
-    if (!isInPublishedWeek && !isInAssignmentWeek) continue;
-
-    const key = `${session.week_number}-${session.day_number}`;
+    if (weekNumber == null || weekNumber < 1) continue;
+    const key = `${weekNumber}-${session.day_number}`;
     mapped[key] = { id: session.id, status: session.status };
   }
 

@@ -250,7 +250,9 @@ function SeancePage() {
           average_rpe: rpeCount ? Math.round((rpeSum / rpeCount) * 10) / 10 : null,
           duration_minutes: duration,
         })
-        .eq("id", sessionId);
+        .eq("id", sessionId)
+        .select("id")
+        .single();
       if (updateErr) throw new Error(updateErr.message);
 
       await track({

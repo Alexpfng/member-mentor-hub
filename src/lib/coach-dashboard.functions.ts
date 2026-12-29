@@ -15,6 +15,7 @@ import {
   getFollowupAccessibleSessions,
 } from "@/lib/coach-session-flags";
 import { isCatchupPlannedSession } from "@/lib/planning-catchup";
+import { addDaysISO, localDateISO } from "@/lib/local-date";
 
 async function assertCoach(userId: string) {
   const { data } = await supabaseAdmin
@@ -1426,18 +1427,32 @@ export const getCoachWeeklyPlan = createServerFn({ method: "GET" })
         .lte("planned_date", weekEnd),
       supabaseAdmin
         .from("sessions")
-        .select("id, member_id, status, date, session_label")
+        .select("id, member_id, status, date, ended_at, session_label")
         .in("member_id", memberIds)
-        .gte("date", weekStart)
-        .lte("date", weekEnd),
+        .or(
+          `and(date.gte.${weekStart},date.lte.${weekEnd}),and(status.eq.completed,ended_at.gte.${weekStart}T00:00:00Z,ended_at.lt.${addDaysISO(weekEnd, 1)}T00:00:00Z)`,
+        ),
     ]);
 
+    const weeklySessions = (sessions ?? [])
+      .map((session) => ({
+        ...session,
+        date:
+          session.status === "completed" && session.ended_at
+            ? localDateISO(new Date(session.ended_at))
+            : session.date?.slice(0, 10) ?? null,
+      }))
+      .filter(
+        (session) =>
+          session.date != null && session.date >= weekStart && session.date <= weekEnd,
+      );
+
     const sessionById = new Map<string, { status: string | null; session_label: string | null }>();
-    for (const s of sessions ?? []) sessionById.set(s.id, s);
+    for (const s of weeklySessions) sessionById.set(s.id, s);
 
     const result = members.map((m) => {
       const memberPlanned = (planned ?? []).filter((p) => p.member_id === m.user_id);
-      const memberSessions = (sessions ?? []).filter((s) => s.member_id === m.user_id);
+      const memberSessions = weeklySessions.filter((s) => s.member_id === m.user_id);
 
       const dayMap = new Map<string, DayCell>();
 

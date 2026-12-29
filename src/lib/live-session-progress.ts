@@ -154,6 +154,17 @@ export function nextUndoneExerciseName(
   return null;
 }
 
+/** First work step that has not been completed or skipped, across all exercises. */
+export function nextUndoneStepIndex(
+  steps: SessionProgressStep[],
+  savedByStep: Record<number, ExpertSavedStep>,
+): number | null {
+  for (const step of steps) {
+    if (savedByStep[step.index] == null) return step.index;
+  }
+  return null;
+}
+
 export function buildExerciseOverview(
   exerciseNames: string[],
   steps: SessionProgressStep[],
